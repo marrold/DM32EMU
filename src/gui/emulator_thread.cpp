@@ -134,6 +134,7 @@ void EmulatorThread::stop()
 {
 	stop_.store(true);
 	if (isRunning()) wait();
+	lockstepLeave();
 	bridge_.close();
 }
 
@@ -393,6 +394,38 @@ QImage EmulatorThread::makeFrameImage() const
 	return image;
 }
 
+// Line this radio's emulated time up with the active peer's, and join the lockstep.
+void EmulatorThread::lockstepRebase()
+{
+	if (!lockstep_ || !cpu_) return;
+	const int peer = 1 - lockstep_id_;
+	if (lockstep_->active[peer].load())
+		lockstep_base_ = lockstep_->total[peer].load() - (int64_t)cpu_->cycles();
+	lockstep_->total[lockstep_id_].store(lockstep_base_ + (int64_t)cpu_->cycles());
+	lockstep_->active[lockstep_id_].store(true);
+}
+
+// Leave the lockstep: a stopped or paused radio must not hold its peer back.
+void EmulatorThread::lockstepLeave()
+{
+	if (lockstep_) lockstep_->active[lockstep_id_].store(false);
+}
+
+// Publish this radio's time and, while it is ahead of an active peer, wait.
+// The wait is bounded so that a stuck peer cannot freeze this radio for good.
+void EmulatorThread::lockstepSync()
+{
+	if (!lockstep_ || !lockstep_->enabled.load()) return;
+	const int peer = 1 - lockstep_id_;
+	const int64_t now = lockstep_base_ + (int64_t)cpu_->cycles();
+	lockstep_->total[lockstep_id_].store(now);
+	QElapsedTimer waited;
+	waited.start();
+	while (now > lockstep_->total[peer].load() + LockstepClock::WINDOW_CYCLES && lockstep_->active[peer].load() &&
+	       lockstep_->enabled.load() && !stop_.load() && !paused_.load() && waited.elapsed() < 50)
+		QThread::usleep(50);
+}
+
 void EmulatorThread::run()
 {
 	if (!machine_ || !cpu_) return;
@@ -441,9 +474,11 @@ void EmulatorThread::run()
 		emitFrameIfChanged(paused_.load());
 
 		if (paused_.load()) {
+			lockstepLeave();
 			msleep(5);
 			continue;
 		}
+		if (lockstep_ && !lockstep_->active[lockstep_id_].load()) lockstepRebase();
 
 		updateBreakpoints();
 		const int batch = 500000;
@@ -478,6 +513,7 @@ void EmulatorThread::run()
 				applyUartInject();
 				if (bridge_.active()) bridge_.poll(*machine_);
 				flushUart();
+				lockstepSync();
 			}
 		}
 		flushUart();
@@ -490,5 +526,6 @@ void EmulatorThread::run()
 		}
 	}
 	flushUart();
+	lockstepLeave();
 	emit statusMessage(stop_.load() ? QStringLiteral("Stopped") : QStringLiteral("Finished"));
 }

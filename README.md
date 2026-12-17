@@ -113,6 +113,11 @@ toolbar checkbox, or `--no-mic-tone`, makes the idle microphone silent instead o
 the 1 kHz test tone, which data-mode tests want.
 `--no-idle-skip` keeps the idle loop from being fast-forwarded.
 
+The two radios run on separate threads but are kept in lockstep: neither runs more than
+about 0.3 ms of emulated time ahead of the other, so radio-to-radio tests repeat. The
+**Lockstep** checkbox (`--no-lockstep`) turns that off. A paused, reset or not yet loaded
+radio never holds the other one back.
+
 The GUI also emulates the ATGM336H GPS module on UART1. It asks the desktop's
 XDG Location portal for the system position and sends 1 Hz RMC/GGA sentences to
 the radio. If location services are unavailable, set a manual fix for testing:

@@ -913,6 +913,8 @@ int main(int argc, char **argv)
 				     QStringLiteral("Dual mode: the idle microphone is silent instead of a 1 kHz tone."));
 	QCommandLineOption noIdleSkip(QStringLiteral("no-idle-skip"),
 				      QStringLiteral("Dual mode: do not fast-forward the FreeRTOS idle loop."));
+	QCommandLineOption noLockstep(QStringLiteral("no-lockstep"),
+				      QStringLiteral("Dual mode: let each radio run at its own pace instead of keeping their emulated clocks together."));
 	QCommandLineOption hotload(QStringLiteral("hotload"),
 				   QStringLiteral("Reload a firmware image in the running GUI (path may be empty to reload the current image)."),
 				   QStringLiteral("file"));
@@ -938,6 +940,7 @@ int main(int argc, char **argv)
 	parser.addOption(uartTcpB);
 	parser.addOption(noMicTone);
 	parser.addOption(noIdleSkip);
+	parser.addOption(noLockstep);
 	parser.addOption(hotload);
 	parser.addOption(hotloadSide);
 	parser.addOption(hotloadCurrent);
@@ -1005,6 +1008,7 @@ int main(int argc, char **argv)
 		}
 		if (parser.isSet(noMicTone)) w->setMicTone(false);
 		if (parser.isSet(noIdleSkip)) w->setIdleSkip(false);
+		if (parser.isSet(noLockstep)) w->setLockstep(false);
 		const QString ca = parser.value(codec);
 		const QString fa = parser.value(fwA), fb = parser.value(fwB);
 		const QString da = parser.value(dataA), db = parser.value(dataB);

@@ -119,6 +119,12 @@ void DualRadioWindow::buildUi()
 	linkToggle_ = new QCheckBox(QStringLiteral("Link"), toolbar_);
 	linkToggle_->setChecked(true);
 	toolbar_->addWidget(linkToggle_);
+	lockstepToggle_ = new QCheckBox(QStringLiteral("Lockstep"), toolbar_);
+	lockstepToggle_->setChecked(true);
+	lockstepToggle_->setToolTip(QStringLiteral("Keep the two radios within about 0.3 ms of each other in emulated "
+						   "time, so that radio-to-radio tests repeat. Untick to let each radio "
+						   "run at its own pace."));
+	toolbar_->addWidget(lockstepToggle_);
 	micToneToggle_ = new QCheckBox(QStringLiteral("Mic tone"), toolbar_);
 	micToneToggle_->setChecked(true);
 	micToneToggle_->setToolTip(QStringLiteral("The idle microphone is a 1 kHz test tone. Untick for silence, "
@@ -140,6 +146,7 @@ void DualRadioWindow::buildUi()
 		const uint8_t ts = (uint8_t)tsCombo_->currentData().toUInt();
 		for (auto &p : panes_) p.emu->setDmrTimeslot(ts);
 	});
+	connect(lockstepToggle_, &QCheckBox::toggled, this, &DualRadioWindow::setLockstep);
 	connect(micToneToggle_, &QCheckBox::toggled, this, &DualRadioWindow::setMicTone);
 	connect(linkToggle_, &QCheckBox::toggled, this, [this](bool on) {
 		for (auto &p : panes_) p.emu->setIqEnabled(on);
@@ -195,6 +202,7 @@ void DualRadioWindow::buildPane(int side)
 	p.emu->setIqEnabled(linkToggle_ ? linkToggle_->isChecked() : true);
 	p.emu->setDmrTimeslot(tsCombo_ ? (uint8_t)tsCombo_->currentData().toUInt() : 0);
 	p.emu->setIdleSkip(true);
+	p.emu->setLockstep(lockstep_, side);
 
 	connect(p.dmrId, &QLineEdit::returnPressed, this, [this, side] { reload(side); });
 	connect(p.radio, &RadioWidget::keyChanged, p.emu, &EmulatorThread::setKey);
@@ -332,6 +340,15 @@ void DualRadioWindow::setUartTcpPort(int side, int port)
 {
 	if (side < 0 || side > 1) return;
 	panes_[side].emu->setUartTcpPort(port);
+}
+
+void DualRadioWindow::setLockstep(bool on)
+{
+	if (lockstepToggle_ && lockstepToggle_->isChecked() != on) {
+		lockstepToggle_->setChecked(on);	// calls back here
+		return;
+	}
+	lockstep_->enabled.store(on);
 }
 
 void DualRadioWindow::setIdleSkip(bool on)

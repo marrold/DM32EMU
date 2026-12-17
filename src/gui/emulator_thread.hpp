@@ -3,6 +3,7 @@
 #pragma once
 
 #include "cpu.hpp"
+#include "lockstep_clock.hpp"
 #include "machine.hpp"
 #include "rf_channel.hpp"
 #include "uart_bridge.hpp"
@@ -56,6 +57,12 @@ public:
 		iq_id_ = id;
 	}
 	void setIqEnabled(bool on) { iq_enabled_.store(on); }
+	// Keep this radio in step with its peer's emulated time (the dual window).
+	void setLockstep(std::shared_ptr<LockstepClock> clock, int id)
+	{
+		lockstep_ = std::move(clock);
+		lockstep_id_ = id;
+	}
 	void setDmrTimeslot(uint8_t ts) { dmr_ts_.store(ts); }
 	// UART0 host link for the next loadFirmware(): a PTY (the default, uartTcpPort < 0) or a
 	// localhost TCP port (0 picks a free one; bridgeReady reports "127.0.0.1:PORT").
@@ -89,6 +96,9 @@ private:
 	void processCommands();
 	void applyKeys();
 	void applyUartInject();
+	void lockstepRebase();
+	void lockstepSync();
+	void lockstepLeave();
 	void flushUart();
 	void emitState();
 	void updateBreakpoints();
@@ -111,6 +121,9 @@ private:
 	uint8_t iq_id_ = 0;
 	bool iq_applied_ = false;
 	int uart_tcp_port_ = -1;
+	std::shared_ptr<LockstepClock> lockstep_;
+	int lockstep_id_ = 0;
+	int64_t lockstep_base_ = 0;
 	std::atomic<bool> mic_tone_{true};
 	bool mic_tone_applied_ = true;
 

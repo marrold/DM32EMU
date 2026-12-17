@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sarah Rose
 #pragma once
 
+#include "lockstep_clock.hpp"
 #include "rf_channel.hpp"
 
 #include <QMainWindow>
@@ -38,6 +39,7 @@ public:
 	void setUartTcpPort(int side, int port);
 	void setMicTone(bool on);
 	void setIdleSkip(bool on);
+	void setLockstep(bool on);
 
 protected:
 	void closeEvent(QCloseEvent *event) override;
@@ -70,12 +72,14 @@ private:
 	void saveSettings();
 
 	std::shared_ptr<VirtualRfIqChannel> iq_;
+	std::shared_ptr<LockstepClock> lockstep_ = std::make_shared<LockstepClock>();
 	Pane panes_[2];
 	QString codecBackup_;
 	SystemLocation *location_ = nullptr;
 	QToolBar *toolbar_ = nullptr;
 	QCheckBox *linkToggle_ = nullptr;
 	QCheckBox *micToneToggle_ = nullptr;
+	QCheckBox *lockstepToggle_ = nullptr;
 	QComboBox *tsCombo_ = nullptr;
 	QLabel *linkStats_ = nullptr;
 	QLabel *codecLabel_ = nullptr;
