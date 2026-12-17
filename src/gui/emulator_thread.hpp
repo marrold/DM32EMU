@@ -57,6 +57,11 @@ public:
 	}
 	void setIqEnabled(bool on) { iq_enabled_.store(on); }
 	void setDmrTimeslot(uint8_t ts) { dmr_ts_.store(ts); }
+	// UART0 host link for the next loadFirmware(): a PTY (the default, uartTcpPort < 0) or a
+	// localhost TCP port (0 picks a free one; bridgeReady reports "127.0.0.1:PORT").
+	void setUartTcpPort(int port) { uart_tcp_port_ = port; }
+	// The idle microphone (no host samples): the 1 kHz test tone (default) or silence.
+	void setMicTone(bool on) { mic_tone_.store(on); }
 	void setGpsFix(const Machine::GpsFix &fix);
 
 signals:
@@ -105,6 +110,9 @@ private:
 	std::shared_ptr<VirtualRfIqChannel> iq_channel_;
 	uint8_t iq_id_ = 0;
 	bool iq_applied_ = false;
+	int uart_tcp_port_ = -1;
+	std::atomic<bool> mic_tone_{true};
+	bool mic_tone_applied_ = true;
 
 	std::mutex queue_mutex_;
 	std::deque<std::pair<std::string, bool>> key_queue_;

@@ -903,6 +903,16 @@ int main(int argc, char **argv)
 	QCommandLineOption codec(QStringLiteral("codec"), QStringLiteral("Shared codec backup (program-memory.bin or ZIP)."), QStringLiteral("file"));
 	QCommandLineOption dmrIdA(QStringLiteral("dmr-id-a"), QStringLiteral("Radio A own DMR ID."), QStringLiteral("id"));
 	QCommandLineOption dmrIdB(QStringLiteral("dmr-id-b"), QStringLiteral("Radio B own DMR ID."), QStringLiteral("id"));
+	QCommandLineOption uartTcpA(QStringLiteral("uart-tcp-a"),
+				    QStringLiteral("Dual mode: bridge radio A's UART0 to 127.0.0.1:PORT (0 = any free port) instead of a PTY."),
+				    QStringLiteral("port"));
+	QCommandLineOption uartTcpB(QStringLiteral("uart-tcp-b"),
+				    QStringLiteral("Dual mode: bridge radio B's UART0 to 127.0.0.1:PORT (0 = any free port) instead of a PTY."),
+				    QStringLiteral("port"));
+	QCommandLineOption noMicTone(QStringLiteral("no-mic-tone"),
+				     QStringLiteral("Dual mode: the idle microphone is silent instead of a 1 kHz tone."));
+	QCommandLineOption noIdleSkip(QStringLiteral("no-idle-skip"),
+				      QStringLiteral("Dual mode: do not fast-forward the FreeRTOS idle loop."));
 	QCommandLineOption hotload(QStringLiteral("hotload"),
 				   QStringLiteral("Reload a firmware image in the running GUI (path may be empty to reload the current image)."),
 				   QStringLiteral("file"));
@@ -924,6 +934,10 @@ int main(int argc, char **argv)
 	parser.addOption(codec);
 	parser.addOption(dmrIdA);
 	parser.addOption(dmrIdB);
+	parser.addOption(uartTcpA);
+	parser.addOption(uartTcpB);
+	parser.addOption(noMicTone);
+	parser.addOption(noIdleSkip);
 	parser.addOption(hotload);
 	parser.addOption(hotloadSide);
 	parser.addOption(hotloadCurrent);
@@ -978,6 +992,19 @@ int main(int argc, char **argv)
 		w->setAttribute(Qt::WA_DeleteOnClose);
 		if (parser.isSet(fwA) || parser.isSet(fwB)) w->setAutoRestore(false);
 		w->show();
+		for (int side = 0; side < 2; side++) {
+			const QString v = parser.value(side == 0 ? uartTcpA : uartTcpB);
+			if (v.isEmpty()) continue;
+			bool ok = false;
+			const uint port = v.toUInt(&ok);
+			if (!ok || port > 65535) {
+				std::fprintf(stderr, "bad --uart-tcp-%c: %s\n", side == 0 ? 'a' : 'b', v.toLocal8Bit().constData());
+				return 2;
+			}
+			w->setUartTcpPort(side, (int)port);
+		}
+		if (parser.isSet(noMicTone)) w->setMicTone(false);
+		if (parser.isSet(noIdleSkip)) w->setIdleSkip(false);
 		const QString ca = parser.value(codec);
 		const QString fa = parser.value(fwA), fb = parser.value(fwB);
 		const QString da = parser.value(dataA), db = parser.value(dataB);

@@ -105,6 +105,14 @@ radios, or use `--dmr-id-a`/`--dmr-id-b`; this avoids editing a copy of the
 codeplug. Both radios must use the same DMR channel and color code; select the
 channel's DMR timeslot on the shared link.
 
+Each radio's UART0 host link is shown under its screen. It is a PTY by default;
+`--uart-tcp-a PORT` / `--uart-tcp-b PORT` bridge it to `127.0.0.1:PORT` instead
+(`0` picks a free port, and the pane shows which). A host program (a KISS client,
+a CPS tool, a test script) can then drive each radio over TCP. The **Mic tone**
+toolbar checkbox, or `--no-mic-tone`, makes the idle microphone silent instead of
+the 1 kHz test tone, which data-mode tests want.
+`--no-idle-skip` keeps the idle loop from being fast-forwarded.
+
 The GUI also emulates the ATGM336H GPS module on UART1. It asks the desktop's
 XDG Location portal for the system position and sends 1 Hz RMC/GGA sentences to
 the radio. If location services are unavailable, set a manual fix for testing:

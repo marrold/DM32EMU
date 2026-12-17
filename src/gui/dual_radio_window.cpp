@@ -119,6 +119,11 @@ void DualRadioWindow::buildUi()
 	linkToggle_ = new QCheckBox(QStringLiteral("Link"), toolbar_);
 	linkToggle_->setChecked(true);
 	toolbar_->addWidget(linkToggle_);
+	micToneToggle_ = new QCheckBox(QStringLiteral("Mic tone"), toolbar_);
+	micToneToggle_->setChecked(true);
+	micToneToggle_->setToolTip(QStringLiteral("The idle microphone is a 1 kHz test tone. Untick for silence, "
+						  "for example when testing data modes."));
+	toolbar_->addWidget(micToneToggle_);
 	toolbar_->addWidget(new QLabel(QStringLiteral("DMR TS"), toolbar_));
 	tsCombo_ = new QComboBox(toolbar_);
 	tsCombo_->addItem(QStringLiteral("Auto"), 0);
@@ -135,6 +140,7 @@ void DualRadioWindow::buildUi()
 		const uint8_t ts = (uint8_t)tsCombo_->currentData().toUInt();
 		for (auto &p : panes_) p.emu->setDmrTimeslot(ts);
 	});
+	connect(micToneToggle_, &QCheckBox::toggled, this, &DualRadioWindow::setMicTone);
 	connect(linkToggle_, &QCheckBox::toggled, this, [this](bool on) {
 		for (auto &p : panes_) p.emu->setIqEnabled(on);
 		statusBar()->showMessage(on ? QStringLiteral("Virtual RF link on") : QStringLiteral("Virtual RF link off"), 3000);
@@ -178,6 +184,12 @@ void DualRadioWindow::buildPane(int side)
 	footer->addWidget(p.pc);
 	layout->addLayout(footer);
 
+	p.uart = new QLabel(QStringLiteral("UART0: -"), p.box);
+	p.uart->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	p.uart->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+	p.uart->setToolTip(QStringLiteral("The host side of this radio's UART0 debug link (KISS, CPS, scripts)."));
+	layout->addWidget(p.uart);
+
 	p.emu = new EmulatorThread(this);
 	p.emu->setIqChannel(iq_, (uint8_t)side);
 	p.emu->setIqEnabled(linkToggle_ ? linkToggle_->isChecked() : true);
@@ -190,6 +202,10 @@ void DualRadioWindow::buildPane(int side)
 		[this, side](const QImage &img, quint64) { panes_[side].radio->setFrame(img); });
 	connect(p.emu, &EmulatorThread::stateReady, this, [this, side](const CpuSnapshot &s) {
 		panes_[side].pc->setText(QStringLiteral("PC %1").arg(s.pc, 8, 16, QChar('0')));
+	});
+	connect(p.emu, &EmulatorThread::bridgeReady, this, [this, side](const QString &where) {
+		panes_[side].uart->setText(where.isEmpty() ? QStringLiteral("UART0: unavailable")
+							   : QStringLiteral("UART0: ") + where);
 	});
 	connect(p.emu, &EmulatorThread::statusMessage, this,
 		[this, side](const QString &text) { panes_[side].status->setText(text); });
@@ -310,6 +326,26 @@ void DualRadioWindow::hotloadRadio(int side, const QString &firmware)
 		return;
 	}
 	loadRadio(side, firmware, panes_[side].dataPath);
+}
+
+void DualRadioWindow::setUartTcpPort(int side, int port)
+{
+	if (side < 0 || side > 1) return;
+	panes_[side].emu->setUartTcpPort(port);
+}
+
+void DualRadioWindow::setIdleSkip(bool on)
+{
+	for (auto &p : panes_) p.emu->setIdleSkip(on);
+}
+
+void DualRadioWindow::setMicTone(bool on)
+{
+	if (micToneToggle_ && micToneToggle_->isChecked() != on) {
+		micToneToggle_->setChecked(on);	// calls back here
+		return;
+	}
+	for (auto &p : panes_) p.emu->setMicTone(on);
 }
 
 void DualRadioWindow::hotloadAll(const QString &firmware)

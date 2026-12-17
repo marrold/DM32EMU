@@ -33,6 +33,11 @@ public:
 	void loadRadioFromPath(int side, const QString &firmware);
 	void hotloadRadio(int side, const QString &firmware);
 	void hotloadAll(const QString &firmware);
+	// Bridge a radio's UART0 to a localhost TCP port (0 = any free port) instead of a PTY.
+	// Takes effect on the next load or reset of that radio.
+	void setUartTcpPort(int side, int port);
+	void setMicTone(bool on);
+	void setIdleSkip(bool on);
 
 protected:
 	void closeEvent(QCloseEvent *event) override;
@@ -45,6 +50,7 @@ private:
 		QLabel *title = nullptr;
 		QLabel *status = nullptr;
 		QLabel *pc = nullptr;
+		QLabel *uart = nullptr;
 		QLineEdit *dmrId = nullptr;
 		QAction *pauseAction = nullptr;
 		QString firmwarePath;
@@ -69,6 +75,7 @@ private:
 	SystemLocation *location_ = nullptr;
 	QToolBar *toolbar_ = nullptr;
 	QCheckBox *linkToggle_ = nullptr;
+	QCheckBox *micToneToggle_ = nullptr;
 	QComboBox *tsCombo_ = nullptr;
 	QLabel *linkStats_ = nullptr;
 	QLabel *codecLabel_ = nullptr;

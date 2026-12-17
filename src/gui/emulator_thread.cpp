@@ -66,6 +66,8 @@ bool EmulatorThread::loadFirmware(const QString &path, const QString &dataBackup
 		machine->set_dmr_timeslot(dmr_ts_.load());
 		iq_applied_ = iq_enabled_.load();
 	}
+	mic_tone_applied_ = mic_tone_.load();
+	machine->set_mic_test_tone(mic_tone_applied_);
 	auto cpu = std::make_unique<Cpu>(*machine);
 	cpu->reset(info.entry);
 	idle_lo_ = idle_hi_ = 0;
@@ -110,7 +112,15 @@ bool EmulatorThread::loadFirmware(const QString &path, const QString &dataBackup
 	bridge_.set_rx_callback([this](uint8_t b) { uart_rx_.append(static_cast<char>(b)); });
 	bridge_.close();
 	std::string pty_path, pty_err;
-	if (bridge_.open_pty(pty_path, pty_err)) {
+	if (uart_tcp_port_ >= 0) {
+		if (bridge_.open_tcp((uint16_t)uart_tcp_port_, pty_path, pty_err)) {
+			std::fprintf(stderr, "uart tcp: %s\n", pty_path.c_str());
+			emit bridgeReady(QStringLiteral("tcp ") + QString::fromStdString(pty_path));
+		} else {
+			std::fprintf(stderr, "uart tcp: %s\n", pty_err.c_str());
+			emit bridgeReady(QString());
+		}
+	} else if (bridge_.open_pty(pty_path, pty_err)) {
 		std::fprintf(stderr, "uart pty: %s\n", pty_path.c_str());
 		emit bridgeReady(QString::fromStdString(pty_path));
 	} else {
@@ -406,6 +416,10 @@ void EmulatorThread::run()
 		if (iq_channel_ && iq_enabled_.load() != iq_applied_) {
 			iq_applied_ = iq_enabled_.load();
 			machine_->set_iq_enabled(iq_applied_);
+		}
+		if (mic_tone_.load() != mic_tone_applied_) {
+			mic_tone_applied_ = mic_tone_.load();
+			machine_->set_mic_test_tone(mic_tone_applied_);
 		}
 		const bool want_idle = idle_skip_enabled_.load();
 		if (want_idle != idle_skip_applied_) {
