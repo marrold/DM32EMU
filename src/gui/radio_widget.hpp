@@ -12,6 +12,7 @@
 #include <vector>
 
 class QSvgRenderer;
+class LcdPopup;
 
 class RadioWidget : public QWidget {
 	Q_OBJECT
@@ -24,6 +25,10 @@ public:
 	// neighbour, which reads much better when the radio is drawn smaller than the LCD.
 	void setSmoothing(bool on);
 	bool smoothing() const { return smooth_; }
+	// While the pointer is over the LCD, a larger copy of the whole display pops out beside
+	// the radio. The mouse wheel over the LCD changes its size (1.5x to 4x the LCD).
+	void setZoomOnHover(bool on);
+	bool zoomOnHover() const { return zoom_on_hover_; }
 	QSize sizeHint() const override;
 	QSize minimumSizeHint() const override;
 
@@ -35,6 +40,8 @@ protected:
 	void mousePressEvent(QMouseEvent *event) override;
 	void mouseReleaseEvent(QMouseEvent *event) override;
 	void mouseMoveEvent(QMouseEvent *event) override;
+	void wheelEvent(QWheelEvent *event) override;
+	void hideEvent(QHideEvent *event) override;
 	void leaveEvent(QEvent *event) override;
 	void keyPressEvent(QKeyEvent *event) override;
 	void keyReleaseEvent(QKeyEvent *event) override;
@@ -49,6 +56,8 @@ private:
 	void rebuild();
 	const Button *hitTest(const QPointF &canvas) const;
 	void releasePressed();
+	void updatePopup();
+	QRectF lcdWidgetRect() const;	// the LCD in widget coordinates
 	void renderArtwork(const QSizeF &logical, double dpr);
 	QString keyForEvent(QKeyEvent *event) const;
 
@@ -56,6 +65,9 @@ private:
 	QImage scaled_;			// frame_ scaled to the screen's pixel size, when smoothing
 	bool scaled_dirty_ = true;
 	bool smooth_ = true;
+	bool zoom_on_hover_ = true;
+	double zoom_ = 2.0;
+	std::unique_ptr<LcdPopup> popup_;
 	std::unique_ptr<QSvgRenderer> svg_;
 	QPixmap art_;
 	std::vector<Button> buttons_;

@@ -8,7 +8,11 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QGuiApplication>
+#include <QHideEvent>
 #include <QPolygonF>
+#include <QScreen>
+#include <QWheelEvent>
 #include <QSvgRenderer>
 #include <QtMath>
 
@@ -33,6 +37,52 @@ QPointF toCanvas(const QPointF &p, double scale, const QPointF &origin)
 
 } // namespace
 
+// A frameless window with the whole LCD drawn larger. It ignores the mouse, so it never
+// takes the pointer away from the LCD that opened it.
+class LcdPopup : public QWidget {
+public:
+	LcdPopup() : QWidget(nullptr, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint)
+	{
+		setAttribute(Qt::WA_ShowWithoutActivating);
+		setAttribute(Qt::WA_TransparentForMouseEvents);
+	}
+	void setImage(const QImage &image, bool smooth)
+	{
+		image_ = image;
+		smooth_ = smooth;
+		scaled_ = QImage();
+		update();
+	}
+
+protected:
+	void paintEvent(QPaintEvent *) override
+	{
+		QPainter p(this);
+		p.fillRect(rect(), QColor("#020304"));
+		const QRect inner = rect().adjusted(4, 4, -4, -4);
+		if (!image_.isNull()) {
+			const double dpr = devicePixelRatioF();
+			const QSize target((int)std::lround(inner.width() * dpr), (int)std::lround(inner.height() * dpr));
+			if (smooth_) {
+				if (scaled_.size() != target) {
+					scaled_ = image_.scaled(target, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+					scaled_.setDevicePixelRatio(dpr);
+				}
+				p.drawImage(inner.topLeft(), scaled_);
+			} else {
+				p.drawImage(inner, image_);
+			}
+		}
+		p.setBrush(Qt::NoBrush);
+		p.setPen(QPen(QColor("#6b8d71"), 2));
+		p.drawRect(rect().adjusted(1, 1, -1, -1));
+	}
+
+private:
+	QImage image_, scaled_;
+	bool smooth_ = true;
+};
+
 RadioWidget::RadioWidget(QWidget *parent) : QWidget(parent)
 {
 	setFocusPolicy(Qt::StrongFocus);
@@ -41,6 +91,55 @@ RadioWidget::RadioWidget(QWidget *parent) : QWidget(parent)
 }
 
 RadioWidget::~RadioWidget() = default;
+
+QRectF RadioWidget::lcdWidgetRect() const
+{
+	const double scale = qMin(width() / CANVAS_W, height() / CANVAS_H);
+	const QPointF origin((width() - CANVAS_W * scale) / 2.0, (height() - CANVAS_H * scale) / 2.0);
+	return QRectF(origin + (SCREEN.topLeft() - VIEW.topLeft()) * scale, SCREEN.size() * scale);
+}
+
+// Show, move or hide the pop-out to match the pointer: it is up while the pointer is over the
+// LCD. It goes to the right of the radio widget, or to the left when there is no room there,
+// centred on the LCD and kept on the screen.
+void RadioWidget::updatePopup()
+{
+	const bool want = zoom_on_hover_ && has_mouse_ && !frame_.isNull() && SCREEN.contains(mouse_canvas_) &&
+			  isVisible();
+	if (!want) {
+		if (popup_) popup_->hide();
+		return;
+	}
+	if (!popup_) popup_ = std::make_unique<LcdPopup>();
+	popup_->setImage(frame_, smooth_);
+
+	const QRectF lcd = lcdWidgetRect();
+	const QPoint lcd_top_left = mapToGlobal(lcd.topLeft().toPoint());
+	const QRect widget_global(mapToGlobal(QPoint(0, 0)), size());
+	const QScreen *screen = QGuiApplication::screenAt(lcd_top_left + QPoint((int)lcd.width() / 2, (int)lcd.height() / 2));
+	if (!screen) screen = QGuiApplication::primaryScreen();
+	const QRect avail = screen->availableGeometry();
+
+	QSize size_px((int)std::lround(lcd.width() * zoom_), (int)std::lround(lcd.height() * zoom_));
+	const double fit = qMin(1.0, qMin((avail.height() - 20.0) / size_px.height(), (avail.width() - 20.0) / size_px.width()));
+	size_px = QSize((int)std::lround(size_px.width() * fit), (int)std::lround(size_px.height() * fit));
+
+	int x = widget_global.right() + 8;
+	if (x + size_px.width() > avail.right()) x = widget_global.left() - 8 - size_px.width();
+	x = qBound(avail.left(), x, avail.right() - size_px.width());
+	int y = lcd_top_left.y() + (int)lcd.height() / 2 - size_px.height() / 2;
+	y = qBound(avail.top(), y, avail.bottom() - size_px.height());
+
+	popup_->setGeometry(QRect(QPoint(x, y), size_px));
+	popup_->show();
+	popup_->raise();
+}
+
+void RadioWidget::setZoomOnHover(bool on)
+{
+	zoom_on_hover_ = on;
+	updatePopup();
+}
 
 // Hit areas over the artwork, by the names Machine::set_key() knows.
 void RadioWidget::rebuild()
@@ -80,6 +179,7 @@ void RadioWidget::setFrame(const QImage &frame)
 	frame_ = frame;
 	scaled_dirty_ = true;
 	update();
+	if (popup_ && popup_->isVisible()) popup_->setImage(frame_, smooth_);
 }
 
 void RadioWidget::setSmoothing(bool on)
@@ -87,6 +187,7 @@ void RadioWidget::setSmoothing(bool on)
 	smooth_ = on;
 	scaled_dirty_ = true;
 	update();
+	if (popup_ && popup_->isVisible()) popup_->setImage(frame_, smooth_);
 }
 
 const RadioWidget::Button *RadioWidget::hitTest(const QPointF &canvas) const
@@ -292,12 +393,31 @@ void RadioWidget::mouseMoveEvent(QMouseEvent *event)
 	mouse_canvas_ = toCanvas(event->position(), scale, origin);
 	has_mouse_ = true;
 	update();
+	updatePopup();
 	QWidget::mouseMoveEvent(event);
+}
+
+void RadioWidget::wheelEvent(QWheelEvent *event)
+{
+	if (zoom_on_hover_ && has_mouse_ && SCREEN.contains(mouse_canvas_)) {
+		zoom_ = qBound(1.5, zoom_ + (event->angleDelta().y() > 0 ? 0.25 : -0.25), 4.0);
+		updatePopup();
+		event->accept();
+		return;
+	}
+	QWidget::wheelEvent(event);
+}
+
+void RadioWidget::hideEvent(QHideEvent *event)
+{
+	if (popup_) popup_->hide();
+	QWidget::hideEvent(event);
 }
 
 void RadioWidget::leaveEvent(QEvent *event)
 {
 	has_mouse_ = false;
+	if (popup_) popup_->hide();
 	releasePressed();
 	update();
 	QWidget::leaveEvent(event);

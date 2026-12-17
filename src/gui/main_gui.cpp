@@ -408,6 +408,11 @@ void MainWindow::createActions()
 	smooth->setCheckable(true);
 	smooth->setChecked(radio_->smoothing());
 	connect(smooth, &QAction::toggled, radio_, &RadioWidget::setSmoothing);
+	auto *zoom = view->addAction(QStringLiteral("&Pop out LCD on hover"));
+	zoom->setCheckable(true);
+	zoom->setChecked(radio_->zoomOnHover());
+	zoom->setToolTip(QStringLiteral("A larger copy of the whole display appears beside the radio while the pointer is over the LCD; the mouse wheel changes its size"));
+	connect(zoom, &QAction::toggled, radio_, &RadioWidget::setZoomOnHover);
 }
 
 void MainWindow::createDebugDock()
